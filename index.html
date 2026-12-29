@@ -10,14 +10,14 @@
 'use strict'
 const $=id=>document.getElementById(id), app=$('app'),modal=$('modal'),audio=$('audio'),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const demo=['ABBA|Waterloo|1974','Queen|Bohemian Rhapsody|1975','Michael Jackson|Billie Jean|1983','a-ha|Take On Me (Hitversion)|1985','Nirvana|Smells Like Teen Spirit|1991','Oasis|Wonderwall|1995','Spice Girls|Wannabe|1996','Cher|Believe|1998','Daft Punk|One More Time|2000','Eminem|Lose Yourself|2002','OutKast|Hey Ya!|2003','Rihanna|Umbrella|2007','Adele|Rolling in the Deep|2010','PSY|Gangnam Style|2012','The Weeknd|Blinding Lights|2019','Miley Cyrus|Flowers|2023'].map(s=>{let [a,t,y]=s.split('|');return {a,t,y:+y}})
-let players=[person(),person()],tracks=[],mode='all',deck,index,turn,phase,turns,full=false,url,trial,choice,artists=[],valid=[]
+let players=[person(),person()],tracks=[],mode='all',deck,index,turn,phase,turns,rounds,target="10",full=false,url,trial,choice,artists=[],valid=[]
 function person(){return {name:'',picks:[]}}
 function name(i){return esc(players[i].name.trim()||'Spieler '+(i+1))}
 function popup(s){modal.innerHTML=s+'<button class="dark wide" onclick="modal.close()">Schließen</button>';modal.showModal()}
 function help(){popup(`<h2>So spielt ihr Zeitspur</h2><p>Bei Spotify-Links übernimmt eine zusätzliche Person die Musik und schaut als einzige auf Spotify. Wechselt nach dem Start zurück zum Quiz. Stoppt die Musik in Spotify selbst.</p><p>Alle erhalten ein zufälliges Startjahr aus dem Spielstapel. Solange genug verschiedene Jahre vorhanden sind, sind die Startjahre verschieden. Die Jahresmarke verbraucht keinen Song.</p>
 <p>Pro Zug ordnet eine Person einen neuen Song ein. Wählt das Plus an der passenden Stelle. Das Jahr darf einem Nachbarjahr entsprechen. Danach erscheinen Titel, Artist und Jahr.</p>
 <p>Richtig eingeordnet? Das Jahr ergänzt die eigene Zeitleiste und bringt einen Punkt. Entscheidet dann selbst, ob ein weiterer Punkt dazukommt. Bei einem Fehler gibt es keine Punkte.</p>
-<p>Jeder Song kommt höchstens einmal vor. Bei fünf Artists pro Person könnt ihr die Auswahl mischen oder nur eigene Artists erraten. Wer keine passenden Songs mehr hat, setzt aus. Für gleich viele Züge aktiviert „Nur vollständige Runden“. Die höchste Punktzahl gewinnt. Gleichstände zählen als gemeinsamer Sieg.</p>`)}
+<p>Jeder Song kommt höchstens einmal vor. Bei fünf Artists pro Person könnt ihr die Auswahl mischen oder nur eigene Artists erraten. Wer keine passenden Songs mehr hat, setzt aus. Für gleich viele Züge aktiviert „Nur vollständige Runden“. Nach jeder Runde könnt ihr zur Auswertung wechseln. Erreicht jemand das Ziel, entscheidet ihr direkt nach dem Zug, ob ihr weiterspielt. Nach dem Sieg hebt „Weiterspielen“ das Ziel auf und behält die Punkte. „Neue Runde“ startet mit den gleichen Personen und dem ursprünglichen Ziel bei null. Gespielte, übersprungene und ausgetauschte Songs bleiben ausgeschlossen, bis ihr über die Startseite ein neues Spiel beginnt. Die höchste Punktzahl bei Spielende gewinnt. Gleichstände zählen als gemeinsamer Sieg.</p>`)}
 function refresh(){
 let keys=new Set(),links=new Set()
 valid=tracks.filter(x=>{
@@ -43,6 +43,10 @@ ${players.length<8?'<button class="link" onclick="players.push(person());setup()
 <section class="box"><h2><span class="num">03</span>Songauswahl</h2><select aria-label="Songauswahl" onchange="mode=this.value;setup()">${['Alle Songs mischen','5 Artists pro Person · gemeinsam mischen','5 Artists pro Person · eigene Artists raten'].map((s,i)=>`<option value="${['all','shared','each'][i]}" ${mode===['all','shared','each'][i]?'selected':''}>${s}</option>`).join('')}</select>
 ${mode==='all'?'':artists.length<5?'<p>Importiere Songs von mindestens fünf Artists.</p>':players.map((p,i)=>`<div><div class="row"><strong id="n${i}">${name(i)}</strong><small>${p.picks.length}/5</small></div><div class="chips">${artists.map((a,j)=>`<button class="${p.picks.includes(a)?'selected':''}" onclick="pick(${i},${j})">${esc(a)}</button>`).join('')}</div></div>`).join('')}
 <label><input style="width:auto" type="checkbox" ${full?'checked':''} onchange="full=this.checked"> Nur vollständige Runden</label><p class="hint">Ohne Häkchen werden alle passenden Songs gespielt. Dadurch können einzelne Personen mehr Züge haben.</p>
+</section><section class="box" style="margin-top:16px"><h2><span class="num">04</span>Spielziel</h2>
+<label>Punkte zum Sieg<input type="number" id="target" min="1" step="1" inputmode="numeric" placeholder="Ohne Punkteziel" style="margin-top:8px" value="${esc(target)}" oninput="target=this.value"></label>
+<div class="chips">${['5','10','15','20',''].map(n=>`<button onclick="target=$('target').value='${n}'">${n||'Ohne Ziel'}</button>`).join('')}</div>
+<p class="hint">Beim Erreichen des Ziels und nach jeder Runde entscheidet ihr, ob ihr weiterspielt oder auswertet.</p>
 <p id="error"  class="warn" role="alert"></p></section><footer><button class="wide" onclick="start(true)">Demo ohne Musik</button><button class="orange wide" onclick="start(false)">Spiel starten →</button></footer>`
 }
 function labels(){players.forEach((p,i)=>{if($('n'+i))$('n'+i).innerHTML=name(i)})}
@@ -100,11 +104,14 @@ popup('<h2>Musik wird eingelesen …</h2><progress id="bar"></progress>');modal.
 for(let [pos,f] of list.entries()){tracks.push(await read(f));$("bar").value=(pos+1)/list.length}
 modal.oncancel=null;modal.close();setup()
 }
-function draw(d){
+let used=new Set(),logbook=[],goal='',remaining
+function draw(d,excluded,first=0){
+let deck=[],turns=[],rounds=[]
 let own=!d&&mode==='each'
 if(!d&&mode!=='all'&&players.some(p=>p.picks.length!==5))throw Error('Bitte für jede Person fünf Artists auswählen.')
 let pool=mix(d?demo:valid),bins=new Map()
 for(let x of pool){
+ if(excluded.has(x))continue
  let mask=0
  players.forEach((p,i)=>{if(d||mode==='all'||p.picks.includes(x.a.trim()))mask|=1<<i})
  if(!mask)continue
@@ -112,7 +119,7 @@ for(let x of pool){
  if(!bins.has(mask))bins.set(mask,[])
  bins.get(mask).push(x)
 }
-deck=[];turns=[]
+let number=0
 while(true){
  // Match each person to an eligible song, reassigning shared titles within this round.
  let picks=[],owners=new Map()
@@ -128,20 +135,53 @@ while(true){
   }
   return false
  }
- players.forEach((_,i)=>take(i,new Set()))
- if(!owners.size||(full&&owners.size<players.length))break
- picks.forEach((x,i)=>{deck.push(x);turns.push(i)})
+ let begin=number?0:first;for(let i=begin;i<players.length;i++)take(i,new Set())
+ if(!owners.size||(full&&owners.size<players.length-begin))break
+ number++;picks.forEach((x,i)=>{deck.push(x);turns.push(i);rounds.push(number)})
  for(let b of bins.values())while(b.length&&owners.has(b.at(-1)))b.pop()
 }
-if(!deck.length)throw Error(full?'Für eine volle Runde braucht jede Person einen eigenen passenden Song. Ergänze Titel oder deaktiviere die Option.':'Bitte füge mindestens einen passenden Song hinzu oder starte die Demo.')
+return {deck,turns,rounds}
+}
+function startFresh(plan){
+ if(!plan.deck.length)throw Error(full?'Für eine volle Runde braucht jede Person einen eigenen passenden Song. Ergänze Titel oder deaktiviere die Option.':'Bitte füge mindestens einen passenden Song hinzu oder starte die Demo.')
+ ;({deck,turns,rounds}=plan)
+ goal=target;logbook=[];remaining=null
+ let years=mix(new Set(deck.map(x=>x.y)))
+ players.forEach((p,i)=>{p.score=0;p.line=[years[i%years.length]];p.played=0})
+ index=0;round()
 }
 function bits(n){let count=0;while(n){n&=n-1;count++}return count}
 function start(d){
+if($('target')?.validity.badInput||target!==''&&(!Number.isSafeInteger(+target)||+target<1)){
+ $('error').textContent='Wähle eine ganze Zahl ab 1 oder „Ohne Ziel“.'
+ return
+}
 trial=d
-try{draw(d)}catch(e){$('error').textContent=e.message;return}
-let years=mix(new Set(deck.map(x=>x.y)))
-players.forEach((p,i)=>{p.score=0;p.line=[years[i%years.length]];p.played=0})
-index=0;round()
+used=new Set()
+try{startFresh(draw(d,used))}catch(e){$('error').textContent=e.message}
+}
+function record(status,points){
+ const x=deck[index]
+ used.add(x)
+ logbook.push({x,turn,status,points,n:rounds[index]})
+}
+function alternative(){
+ if(phase!=='guess')return
+ const plan=draw(trial,new Set([...used,deck[index]]),turn)
+ if(plan.turns[0]!==turn){
+  $('msg').textContent=full?'Kein Ersatz möglich, der die laufende Runde vollständig hält.':'Kein weiterer passender Song für diesen Zug.'
+  return
+ }
+ const number=rounds[index]
+ record('Ausgetauscht',null)
+ deck=deck.slice(0,index).concat(plan.deck)
+ turns=turns.slice(0,index).concat(plan.turns)
+ rounds=rounds.slice(0,index).concat(plan.rounds.map(n=>n+number-1))
+ round()
+}
+function skipSong(){
+ if(phase!=='guess'||!confirm('Diesen Zug ohne Punkte überspringen?'))return
+ stop();record('Übersprungen',0);players[turn].played++;next()
 }
 function stop(){audio.pause();audio.removeAttribute('src');audio.load();if(url)URL.revokeObjectURL(url);url=null}
 function round(){
@@ -149,14 +189,14 @@ stop();turn=turns[index];phase="guess";if(!trial&&deck[index].f){url=URL.createO
 }
 function info(x){return '<h2>'+esc(x.t)+'</h2><div>'+esc(x.a)+'</div>'}
 function frame(content){
-app.innerHTML='<div class="game"><div class="row"><button class="link" onclick="if(confirm(\'Spiel beenden?\'))setup()">← Beenden</button><strong>'+(trial?'Demo · ':'')+'Song '+(index+1)+' / '+deck.length+'</strong></div><progress value="'+(index+1)+'" max="'+deck.length+'"></progress>'+content+'</div>'
+app.innerHTML='<div class="game"><div class="row"><button class="link" onclick="if(confirm(\'Spiel ohne Auswertung abbrechen?\'))setup()">← Abbrechen</button><strong>'+(trial?'Demo · ':'')+'Song '+(index+1)+' / '+deck.length+'</strong></div><div class="row"><b>Runde '+rounds[index]+'</b><span>'+players[turn].score+' Pkt.'+(goal?' · Ziel '+goal:' · Ohne Ziel')+'</span></div><progress value="'+(index+1)+'" max="'+deck.length+'"></progress>'+content+'</div>'
 window.scrollTo(0,0)
 }
 audio.onplaying=audio.onpause=audio.onended=()=>{if($('play'))$('play').textContent=audio.paused?'▶ Abspielen':'Ⅱ Pause'}
 async function play(){if(!audio.paused)return audio.pause();try{await audio.play()}catch(e){if($('msg'))$('msg').textContent='Wiedergabe fehlgeschlagen. Prüfe das Dateiformat oder überspringe den Song.'}}
 function ask(){
 choice=null;let p=players[turn]
-frame('<section class="hero"><div class="disc"></div><div class="tag">'+(trial?'Demo · ohne Ton':'Geheimer Song')+'</div>'+(trial?info(deck[index]):deck[index].link?'<div style="max-width:65%">'+external(deck[index],true)+'<br>Nur für den DJ. Spotify zeigt die Lösung. Danach hier weiterspielen.</div>':'<br><button class="dark" id="play" onclick="play()">'+(audio.paused?'▶ Abspielen':'Ⅱ Pause')+'</button> <button onclick="audio.currentTime=0" aria-label="Zum Anfang">↺</button>')+'</section><section class="box center"><h2>'+name(turn)+' ist dran</h2><p>Wann erschien der Song? Tippe auf ein Plus.</p><div class="timeline">'+p.line.concat(null).map((y,i)=>'<button aria-label="Position '+i+'" onclick="choose(this,'+i+')">+</button>'+(y?'<b>'+y+'</b>':'')).join('')+'</div><p id="msg" class="warn"></p><button class="orange wide" onclick="submitGuess()">Tipp abgeben →</button></section><button class="link" onclick="if(confirm(\'Diesen Zug ohne Punkte überspringen?\')){stop();players[turn].played++;next()}">Song überspringen</button>')
+frame('<section class="hero"><div class="disc"></div><div class="tag">'+(trial?'Demo · ohne Ton':'Geheimer Song')+'</div>'+(trial?info(deck[index]):deck[index].link?'<div style="max-width:65%">'+external(deck[index],true)+'<br>Nur für den DJ. Spotify zeigt die Lösung. Danach hier weiterspielen.</div>':'<br><button class="dark" id="play" onclick="play()">'+(audio.paused?'▶ Abspielen':'Ⅱ Pause')+'</button> <button onclick="audio.currentTime=0" aria-label="Zum Anfang">↺</button>')+'</section><section class="box center"><h2>'+name(turn)+' ist dran</h2><p>Wann erschien der Song? Tippe auf ein Plus.</p><div class="timeline">'+p.line.concat(null).map((y,i)=>'<button aria-label="Position '+i+'" onclick="choose(this,'+i+')">+</button>'+(y?'<b>'+y+'</b>':'')).join('')+'</div><p id="msg" class="warn"></p><button class="orange wide" onclick="submitGuess()">Tipp abgeben →</button></section><button class="wide" onclick="alternative()">↻ Anderen Song wählen</button><p class="hint">Du bleibst am Zug. Der bisherige Titel fällt ohne Wertung weg.</p><button class="link" onclick="skipSong()" >Song überspringen</button>')
 }
 function choose(el,i){choice=i;document.querySelectorAll('.timeline button').forEach(b=>b.classList.toggle('orange',el===b))}
 function submitGuess(){
@@ -169,7 +209,7 @@ let where=left&&right?left+' – '+right:left?'ab '+left:'bis '+right
 phase=ok?'bonus':'wrong'
 p.played++
 if(ok){p.score++;l.splice(choice,0,y)}
-let label=index+1===deck.length?'Ergebnis anzeigen':'Weiter zu '+name(turns[index+1])
+let label=index+1===deck.length?'Ergebnis anzeigen':rounds[index]!==rounds[index+1]?'Zum Rundenstand':'Weiter zu '+name(turns[index+1])
 frame(`<section class="box center"><div class="tag">Auflösung</div><div class="year">${y}</div>${info(x)}${external(x)}</section>
 <section class="box center"><h2>${ok?'✓ Richtig · +1 Punkt':'Falsch · 0 Punkte'}</h2><p>${name(turn)} · Tipp ${where} · Gesamt ${p.score}</p>
 ${ok?'<strong>Gibt es einen Bonuspunkt?</strong><div class="grid"><button class="orange wide" onclick="finish(true)">Ja, +1 Punkt</button><button class="wide" onclick="finish(false)">Nein, ohne Bonus</button></div><p class="hint">'+label+'</p>':'<button class="wide orange" onclick="finish(false)">'+label+' →</button>'}</section>`)
@@ -177,12 +217,66 @@ ${ok?'<strong>Gibt es einen Bonuspunkt?</strong><div class="grid"><button class=
 function finish(bonus){
  if(phase!=='bonus'&&phase!=='wrong')return
  if(bonus&&phase==='bonus')players[turn].score++
+ record(phase==='bonus'?'Richtig':'Falsch',phase==='bonus'?(bonus?2:1):0)
  phase='done';next()
 }
+function standings(){
+ const rank=players.map((_,i)=>i).sort((a,b)=>players[b].score-players[a].score||a-b)
+ return rank.map(i=>{
+  const p=players[i],hits=p.line.length-1
+  return `<div class="row"><div><strong>${name(i)}</strong><p class="hint">${p.played} Züge · ${hits} richtig · ${p.score-hits} Bonus</p></div><strong>${p.score} Pkt.</strong></div>`
+ }).join('')
+}
 function next(){
-if(++index<deck.length)return round()
-let rank=players.map((p,i)=>i).filter(i=>players[i].played).sort((a,b)=>players[b].score-players[a].score)
-app.innerHTML='<section class="hero"><div class="disc"></div><div class="tag">Gewonnen</div><h2>'+rank.filter(i=>players[i].score===players[rank[0]].score).map(name).join(' & ')+'</h2></section><section class="box">'+rank.map(i=>'<div class="row"><b>'+name(i)+'</b><strong>'+players[i].played+' Züge · '+players[i].score+' Punkte</strong></div>').join('')+'<button class="wide orange" onclick="start(trial)">Noch einmal mischen</button><button class="wide" onclick="setup()">Zur Auswahl</button></section>'
+ const p=players[turn],hit=goal!==''&&p.score>=+goal
+ const n=rounds[index],endRound=rounds[index+1]!==n
+ index++
+ if(hit||index===deck.length)return results()
+ if(!endRound)return round()
+ phase='pause'
+ app.innerHTML=`<div class="game"><section class="hero"><div class="disc"></div>
+ <div class="tag">Runde ${n}${endRound?' · beendet':''}</div>
+ <h2>Zwischenstand</h2>
+ <p>${index} von ${deck.length} Songs gespielt.</p></section>
+ <section class="box"><h2>Punktestand</h2>${standings()}</section>
+ <section class="box center"><p>Weiter mit ${name(turns[index])} · Runde ${rounds[index]}</p>
+ <button class="wide orange" onclick="round()">Weiterspielen →</button>
+ <button class="wide dark" onclick="results()">Spiel beenden & auswerten</button></section></div>`
+ window.scrollTo(0,0)
+}
+function songReport(){
+ const groups=players.map(()=>[])
+ for(const {x,turn,status,points,n} of logbook){
+  groups[turn].push(`<article style="border-top:1px solid #dedbd1;padding:14px 0">
+   <small>Runde ${n} · ${x.y}</small><h3>${esc(x.t)}</h3><div>${esc(x.a)}</div>
+   <div class="row"><strong style="color:${points?'#24633a':points===null?'#666':'#a12709'}">${status}</strong>
+   <b>${points===null?'Ohne Wertung':points===1?'1 Punkt':points+' Punkte'}</b></div></article>`)
+ }
+ return groups.map((rows,i)=>rows.length?`<details open><summary>${name(i)} · ${players[i].score} Pkt.</summary>${rows.join('')}</details>`:'').join('')
+}
+function resume(){
+ if(phase!=='results'||index>=deck.length)return
+ goal='';round()
+}
+function results(){
+ phase='results'
+ const high=Math.max(...players.map(p=>p.score))
+ const hit=goal!==''&&high>=+goal
+ const winners=players.map((p,i)=>p.played&&p.score===high?name(i):'').filter(Boolean)
+ remaining=draw(trial,used)
+ const more=index<deck.length, fresh=remaining.deck.length
+ app.innerHTML=`<div class="game"><section class="hero"><div class="disc"></div>
+ <div class="tag">${winners.length>1?'Gemeinsamer Sieg':'Gewonnen'}</div><h2>${winners.join(' & ')}</h2>
+ <p>${high===1?'1 Punkt':high+' Punkte'}${hit?' · Ziel erreicht':''}</p></section>
+ <section class="box"><h2>Auswertung</h2><p>${index} gewertete Züge · ${goal?'Punkteziel '+goal:'Ohne Punkteziel'}</p>
+ ${standings()}</section>
+ <section class="box">
+ ${hit?`<button class="wide orange" onclick="resume()" ${more?'':'disabled'}>Weiterspielen</button><p class="hint">${more?'Punkte und Zeitleisten bleiben erhalten. Das Punkteziel entfällt für alle.':'Alle geplanten Songs sind gespielt.'}</p>`:''}
+ <button class="wide dark" onclick="startFresh(remaining)" ${fresh?'':'disabled'}>Neue Runde</button>
+ <p class="hint">${fresh?'Gleiche Spieler, neue Zeitleisten, 0 Punkte. Ungespielte Titel im neuen Stapel: '+fresh+'.':full?'Für eine vollständige Runde fehlen ungespielte Songs.':'Keine passenden ungespielten Songs mehr.'}</p>
+ <button class="wide" onclick="setup()">Beenden · zur Startseite</button></section>
+ <section class="box"><h2>Songverlauf</h2>${songReport()}</section></div>`
+ window.scrollTo(0,0)
 }
 setup()
 </script></html>
